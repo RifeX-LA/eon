@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <concepts>
 #include <expected>
@@ -19,7 +18,25 @@ namespace detail {
 template <typename T>
 concept conversion_param = exists_in<T, int, std::chars_format>;
 
+template <typename T>
+inline constexpr bool needs_integer_proxy = exists_in<T, bool, wchar_t, char8_t, char16_t, char32_t>;
+
+template <typename T>
+using parse_value_t = std::conditional_t<needs_integer_proxy<T>,
+                                         std::conditional_t<std::is_signed_v<T>, long long, unsigned long long>, T>;
+
+template <typename Rng>
+concept sized_contiguous_range = std::ranges::contiguous_range<Rng> && std::ranges::sized_range<Rng>;
+
+[[nodiscard]] constexpr bool valid_base(int base) noexcept {
+    return base >= 2 && base <= 36;
 }
+
+[[nodiscard]] constexpr bool ascii_space(char c) noexcept {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+
+} // namespace detail
 
 enum class str_parsing : bool { relaxed, strict };
 
@@ -57,8 +74,13 @@ struct from_str_t final {
 
 private:
     template <std::ranges::range Rng>
+    static constexpr bool use_direct_buffer =
+        detail::sized_contiguous_range<Rng> &&
+        !std::is_volatile_v<std::remove_reference_t<std::ranges::range_reference_t<Rng>>>;
+
+    template <std::ranges::range Rng>
     [[nodiscard]] static consteval bool can_noexcept_convert() noexcept {
-        if constexpr (std::ranges::contiguous_range<Rng>) {
+        if constexpr (use_direct_buffer<Rng>) {
             return noexcept(std::ranges::data(std::declval<Rng &>()) + std::ranges::size(std::declval<Rng &>()));
         } else {
             return false;
@@ -68,10 +90,7 @@ private:
     template <input_range_of<char> Rng, detail::conversion_param ParamT>
     [[nodiscard]] constexpr std::expected<Target, std::errc> convert(Rng && rng, ParamT param) const
         noexcept(can_noexcept_convert<Rng>()) {
-        if constexpr (std::ranges::contiguous_range<Rng>) {
-            if (std::ranges::size(rng) == 0) {
-                return std::unexpected(std::errc::invalid_argument);
-            }
+        if constexpr (use_direct_buffer<Rng>) {
             auto const ptr = std::ranges::data(rng);
             return convert(ptr, ptr + std::ranges::size(rng), param);
         } else {
@@ -83,19 +102,26 @@ private:
     template <detail::conversion_param ParamT>
     [[nodiscard]] constexpr std::expected<Target, std::errc> convert(const char * beg, const char * end,
                                                                      ParamT param) const noexcept {
-        auto trimmed_beg =
-            std::ranges::find_if(beg, end, [](char c) { return !std::isspace(static_cast<unsigned char>(c)); });
+        if constexpr (std::same_as<ParamT, int>) {
+            if (!detail::valid_base(param)) {
+                return std::unexpected(std::errc::invalid_argument);
+            }
+        }
+
+        auto trimmed_beg = std::ranges::find_if(beg, end, [](char c) { return !detail::ascii_space(c); });
         if (trimmed_beg == end) {
             return std::unexpected(std::errc::invalid_argument);
         }
-        if (trimmed_beg != end && *trimmed_beg == '+') {
+        if (*trimmed_beg == '+') {
             ++trimmed_beg;
             if (trimmed_beg == end || *trimmed_beg == '+' || *trimmed_beg == '-') {
                 return std::unexpected(std::errc::invalid_argument);
             }
         }
 
-        Target value;
+        using target_t = std::remove_cv_t<Target>;
+        using parsed_t = detail::parse_value_t<target_t>;
+        parsed_t value;
         auto const [ptr, ec] = std::from_chars(trimmed_beg, end, value, param);
         if (ec == std::errc()) {
             if constexpr (ParsingMode == str_parsing::strict) {
@@ -103,7 +129,13 @@ private:
                     return std::unexpected(std::errc::invalid_argument);
                 }
             }
-            return value;
+            if constexpr (detail::needs_integer_proxy<target_t>) {
+                if (value < static_cast<parsed_t>(std::numeric_limits<target_t>::lowest()) ||
+                    value > static_cast<parsed_t>(std::numeric_limits<target_t>::max())) {
+                    return std::unexpected(std::errc::result_out_of_range);
+                }
+            }
+            return static_cast<target_t>(value);
         }
         return std::unexpected(ec);
     }
@@ -124,12 +156,12 @@ struct to_str_t final {
         return convert(value, fmt);
     }
 
-    template <std::integral T, std::weakly_incrementable OutIt>
+    template <std::integral T, std::output_iterator<char> OutIt>
     constexpr OutIt operator()(T value, OutIt output, int base = 10) const {
         return convert(value, std::move(output), base);
     }
 
-    template <std::floating_point T, std::weakly_incrementable OutIt>
+    template <std::floating_point T, std::output_iterator<char> OutIt>
     constexpr OutIt operator()(T value, OutIt output, std::chars_format fmt = std::chars_format::general) const {
         return convert(value, std::move(output), fmt);
     }
@@ -145,11 +177,17 @@ private:
         }
     }
 
-    template <typename T, std::weakly_incrementable OutIt, detail::conversion_param ParamT>
+    template <typename T, std::output_iterator<char> OutIt, detail::conversion_param ParamT>
     requires (std::is_arithmetic_v<T>)
     constexpr OutIt convert(T value, OutIt output, ParamT param) const {
+        if constexpr (std::same_as<ParamT, int>) {
+            if (!detail::valid_base(param)) {
+                return output;
+            }
+        }
+
         std::array<char, get_buffer_size<T>()> buffer;
-        auto const [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, param);
+        auto const [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), +value, param);
         if (ec == std::errc()) {
             return std::ranges::copy(buffer.data(), ptr, std::move(output)).out;
         }
@@ -159,8 +197,14 @@ private:
     template <typename T, detail::conversion_param ParamT>
     requires (std::is_arithmetic_v<T>)
     [[nodiscard]] std::string convert(T value, ParamT param) const {
+        if constexpr (std::same_as<ParamT, int>) {
+            if (!detail::valid_base(param)) {
+                return {};
+            }
+        }
+
         std::array<char, get_buffer_size<T>()> buffer;
-        auto const [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, param);
+        auto const [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), +value, param);
         return ec == std::errc() ? std::string(buffer.data(), ptr) : std::string();
     }
 };

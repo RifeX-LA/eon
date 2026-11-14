@@ -13,6 +13,7 @@ standard library implementing the C++23 features used by the selected modules.
 | [nullable](nullable/README.md) | `<eon/nullable.hpp>` | Conditional invocation through nullable objects |
 | [scope_guard](scope_guard/README.md) | `<eon/scope_guard.hpp>` | Scope-exit callbacks |
 | [spark](spark/README.md) | `<eon/spark.hpp>` | Function objects, comparisons, conversions and range adaptors |
+| [strong_type](strong_type/README.md) | `<eon/strong_type.hpp>` | Explicit wrapper for an underlying value |
 | [tpl](tpl/README.md) | `<eon/tpl.hpp>` | Tuple algorithms, traits and stream I/O |
 | [utility](utility/README.md) | `<eon/utility.hpp>` | Callable forwarding, wrappers and type-pack iteration |
 

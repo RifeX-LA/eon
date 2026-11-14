@@ -31,11 +31,6 @@ struct ChunkSum {
     int operator()(It b, It e) const {
         return std::accumulate(b, e, 0);
     }
-
-    template <typename R>
-    int operator()(R r) const {
-        return (*this)(r.begin(), r.end());
-    }
 };
 namespace m = eon::mt;
 
@@ -50,14 +45,49 @@ TEST(Mt, ConcurrencyLimits) {
     EXPECT_EQ(m::concurrent_optimal(std::numeric_limits<unsigned>::max()), m::concurrent_available());
 }
 
+TEST(Mt, ConcurrencyLimitsHandleSizesAboveUnsignedMax) {
+    if constexpr (std::numeric_limits<std::size_t>::digits > std::numeric_limits<unsigned>::digits) {
+        std::size_t const above_unsigned_max = std::size_t{std::numeric_limits<unsigned>::max()} + 1;
+        EXPECT_EQ(m::optimal(above_unsigned_max), m::available());
+        EXPECT_EQ(m::concurrent_optimal(above_unsigned_max), m::concurrent_available());
+        EXPECT_EQ(m::concurrent_optimal(std::numeric_limits<std::size_t>::max()), m::concurrent_available());
+    }
+}
+
+constexpr auto max_work = std::numeric_limits<std::size_t>::max();
+static_assert(m::detail::chunk_partition(max_work, 1).size_at(0) == max_work);
+static_assert(m::detail::chunk_partition(max_work, 2).size_at(0) == max_work / 2 + 1);
+static_assert(m::detail::chunk_partition(max_work, 2).size_at(1) == max_work / 2);
+
 TEST(Mt, BalancedChunkPartitioning) {
     for (std::size_t size : {0u, 1u, 2u, 7u, 32u, 101u}) {
         for (std::size_t threads : {1u, 2u, 3u, 16u}) {
-            auto chunks = m::detail::get_chunks_sizes(size, threads);
-            EXPECT_EQ(chunks.size(), threads);
-            EXPECT_EQ(std::accumulate(chunks.begin(), chunks.end(), std::size_t{}), size);
-            EXPECT_LE(*std::ranges::max_element(chunks) - *std::ranges::min_element(chunks), 1);
+            m::detail::chunk_partition const chunks(size, threads);
+            std::size_t total = chunks.size_at(0);
+            for (std::size_t index = 1; index < threads; ++index) {
+                EXPECT_LE(chunks.size_at(index), chunks.size_at(index - 1));
+                total += chunks.size_at(index);
+            }
+            EXPECT_EQ(total, size);
+            EXPECT_LE(chunks.size_at(0) - chunks.size_at(threads - 1), 1);
         }
+    }
+}
+
+TEST(Mt, ChunkAsyncHandlesLazyRangeAboveUnsignedMax) {
+    if constexpr (std::numeric_limits<std::size_t>::digits > std::numeric_limits<unsigned>::digits) {
+        std::size_t const size = std::size_t{std::numeric_limits<unsigned>::max()} + 1;
+        auto values = std::views::iota(std::size_t{0}, size);
+        auto futures = m::for_each_chunk_async(
+            values, [](auto chunk) { return static_cast<std::size_t>(std::ranges::distance(chunk)); },
+            std::launch::deferred);
+
+        EXPECT_EQ(futures.size(), m::concurrent_optimal(size));
+        std::size_t total = 0;
+        for (auto & future : futures) {
+            total += future.get();
+        }
+        EXPECT_EQ(total, size);
     }
 }
 
@@ -161,6 +191,45 @@ TEST(Mt, ChunkAsyncCoversEntireRange) {
         }
         EXPECT_EQ(sum, size * 4);
     }
+}
+
+TEST(Mt, ChunkAsyncAcceptsSubrangeOnlyCallback) {
+    std::array values{1, 2, 3, 4};
+    auto futures = m::for_each_chunk_async(
+        values.begin(), values.end(), [](auto chunk) { return std::accumulate(chunk.begin(), chunk.end(), 0); },
+        std::launch::deferred);
+    int sum = 0;
+    for (auto & future : futures) {
+        sum += future.get();
+    }
+    EXPECT_EQ(sum, 10);
+}
+
+TEST(Mt, SingleChunkReceivesAnEmptyStopTokenOnTheCaller) {
+    std::array values{42};
+    bool called = false;
+    m::for_each_chunk(values, [&](std::stop_token token, auto begin, auto end) {
+        called = true;
+        EXPECT_FALSE(token.stop_possible());
+        EXPECT_EQ(std::distance(begin, end), 1);
+        EXPECT_EQ(*begin, 42);
+    });
+    EXPECT_TRUE(called);
+}
+
+TEST(Mt, SubrangeCallbacksReceiveTokensAndFinishNormally) {
+    std::array values{1, 2};
+    std::atomic<int> worker_elements{0}, caller_elements{0}, stopped_elements{0};
+    m::for_each_chunk(values, [&](std::stop_token token, auto chunk) {
+        if (token.stop_requested()) {
+            stopped_elements += static_cast<int>(chunk.size());
+        }
+        auto & count = token.stop_possible() ? worker_elements : caller_elements;
+        count += static_cast<int>(chunk.size());
+    });
+    EXPECT_EQ(worker_elements.load(), 1);
+    EXPECT_EQ(caller_elements.load(), 1);
+    EXPECT_EQ(stopped_elements.load(), 0);
 }
 
 TEST(Mt, AsyncExceptionsAreStoredInFutures) {

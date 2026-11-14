@@ -9,14 +9,21 @@ C++23, including `std::jthread` and container range operations.
 They use `std::thread::hardware_concurrency()` when its value is larger.
 `optimal(n)` and `concurrent_optimal(n)` return the minimum of `n` and the
 corresponding available count, so they return zero for zero work.
+Their work size has type `std::size_t`.
 
 Algorithms accept a forward range or an iterator/sentinel pair:
 
 - `for_each(range, fn)` splits work between joined worker threads and the caller.
 - `for_each(policy, range, fn)` delegates to the standard execution-policy algorithm.
 - `for_each_chunk(range, fn)` invokes callbacks with iterator pairs or subranges.
+  A callback may take a leading `std::stop_token`. Worker chunks receive their
+  thread's token, and the caller's chunk receives an empty token. On normal
+  completion the caller joins the workers without requesting cancellation.
 - `for_each_async(range, fn, policy)` returns one future per element.
 - `for_each_chunk_async(range, fn, policy)` returns futures for chunks.
+  Its callback takes an iterator pair or a subrange, without a stop token.
+
+Chunk sizes differ by at most one element. Larger chunks come first.
 
 Async overloads default to `std::launch::async | std::launch::deferred`.
 Keep referenced ranges and callback state alive until their tasks finish.

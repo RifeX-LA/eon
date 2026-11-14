@@ -55,6 +55,7 @@ TEST(Lifetime, MoveAssignmentCopiesId) {
 
 TEST(Lifetime, ComparisonsUseId) {
     eon::lifetime low(std::numeric_limits<int>::min()), high(std::numeric_limits<int>::max()), same(low);
+    auto const total = eon::lifetime::total();
     EXPECT_LT(low, high);
     EXPECT_LE(low, same);
     EXPECT_GT(high, low);
@@ -62,16 +63,22 @@ TEST(Lifetime, ComparisonsUseId) {
     EXPECT_EQ(low, same);
     EXPECT_NE(high, low);
     EXPECT_EQ(low <=> high, std::strong_ordering::less);
+    EXPECT_EQ(eon::lifetime::total(), total);
 }
 
 TEST(Lifetime, StreamFormattingIncludesId) {
     eon::lifetime value(std::numeric_limits<int>::min());
+    auto const total = eon::lifetime::total();
     std::ostringstream os;
     os << value;
     EXPECT_EQ(os.str(), "lifetime(-2147483648)");
+    EXPECT_EQ(eon::lifetime::total(), total);
 }
 
 TEST(Lifetime, StandardFormattingIncludesId) {
     eon::lifetime value(std::numeric_limits<int>::min());
+    auto const total = eon::lifetime::total();
     EXPECT_EQ(std::format("{}", value), "lifetime(-2147483648)");
+    EXPECT_EQ(std::format("{:x}", value), "lifetime(-80000000)");
+    EXPECT_EQ(eon::lifetime::total(), total);
 }

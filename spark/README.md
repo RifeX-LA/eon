@@ -42,15 +42,20 @@ containers; use exact standard comparators for those operations.
 
 Bound predicates include `eq(rhs)`, `neq(rhs)`, `lt(rhs)`, `le(rhs)`,
 `gt(rhs)`, `ge(rhs)`, `div(rhs)` and `ndiv(rhs)`; the latter two test
-divisibility, not division.
+divisibility. Divisibility uses the magnitudes of both integers, including
+mixed signed and unsigned operands. A divisor of zero makes `div(0)`
+return false and `ndiv(0)` return true.
 
 ## String conversion
 
-`from_str<T>` returns `std::expected<T, std::errc>` for supported
-`std::from_chars` numeric types. It skips leading whitespace and accepts a
+`from_str<T>` returns `std::expected<T, std::errc>` for arithmetic types.
+Character types are converted as numeric code units. Boolean values use
+`0` and `1`. Values outside the target's range return `std::errc::result_out_of_range`.
+`from_str` skips leading ASCII whitespace and accepts a
 single leading plus. Relaxed parsing accepts a valid numeric prefix;
 `str_parsing::strict` requires consuming the entire remaining input, including
-rejecting trailing whitespace. Integral bases must be in [2, 36].
+rejecting trailing whitespace. Integral bases outside [2, 36] return
+`std::errc::invalid_argument`.
 
 ```cpp
 #include <string_view>
@@ -60,7 +65,9 @@ auto number = eon::spark::from_str<int>(std::string_view{" +42"});
 auto text = eon::spark::to_str(42); // std::string{"42"}
 ```
 
-`to_str` also accepts an output iterator. `make_input_str` creates a view that
+`to_str` also accepts an output iterator. An integral base outside [2, 36]
+returns an empty string, or returns the output iterator unchanged without
+writing any characters. `make_input_str` creates a view that
 stops at the first zero character.
 
 Views are lazy. In particular, `indirect` does not extend the lifetime of

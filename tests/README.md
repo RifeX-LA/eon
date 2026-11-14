@@ -28,8 +28,8 @@ ctest --test-dir build-tests -C Debug -N
 ctest --test-dir build-tests -C Debug -R IntegerRoundTrip
 ```
 
-Eleven executables cover concepts, utility, spark, string conversion, nullable,
-scope guards, tuple utilities, chrono, multithreading, lifetime and Asio.
+Twelve executables cover concepts, utility, spark, string conversion, nullable,
+scope guards, strong types, tuple utilities, chrono, multithreading, lifetime and Asio.
 An object-library target compiles each module header in its own translation
 unit. Lifetime also has a second test translation unit. Tests include
 `static_assert` checks and runtime GoogleTest assertions. CTest registers

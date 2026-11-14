@@ -74,8 +74,8 @@ public:
     }
 
     constexpr void release() noexcept(std::is_nothrow_invocable_v<Fn>) {
+        scope_guard const cleanup([this]() noexcept { reset(); });
         std::invoke(std::move(*m_fn));
-        reset();
     }
 };
 
@@ -122,8 +122,8 @@ public:
     }
 
     constexpr void release() {
-        std::ranges::for_each(m_guards, spark::invoke);
-        reset();
+        scope_guard const cleanup([this]() noexcept { reset(); });
+        std::ranges::for_each(m_guards | std::views::as_rvalue, spark::invoke);
     }
 
     [[nodiscard]] constexpr bool empty() const noexcept {

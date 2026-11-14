@@ -7,6 +7,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "concepts.hpp"
+
 namespace eon {
 
 template <typename T>
@@ -32,13 +34,25 @@ namespace detail {
 template <typename Result, nullable Nullable, typename... Args,
           std::invocable<nullable_reference_t<Nullable>, Args...> Callable>
 requires (nullable<Result> || std::is_void_v<Result>)
-Result make_nullable(Callable && callable, Nullable && value, Args &&... args) {
+constexpr Result make_nullable(Callable && callable, Nullable && value, Args &&... args) {
     if (static_cast<bool>(value)) {
         return Result(
             std::invoke(std::forward<Callable>(callable), *std::forward<Nullable>(value), std::forward<Args>(args)...));
     }
     return Result{};
 }
+
+template <typename T>
+concept optional_element =
+    std::is_object_v<T> && !std::is_array_v<T> && !exists_in<std::remove_cv_t<T>, std::nullopt_t, std::in_place_t> &&
+    requires { sizeof(T); } && std::destructible<T>;
+
+template <typename T>
+concept optional_convertible =
+    nullable<T> &&
+    ((specialization_of<T, std::optional> && std::constructible_from<std::remove_cvref_t<T>, T>) ||
+     (!specialization_of<T, std::optional> && requires { *std::declval<T>(); } &&
+      optional_element<nullable_value_t<T>> && std::constructible_from<nullable_value_t<T>, nullable_reference_t<T>>));
 
 } // namespace detail
 
@@ -100,6 +114,16 @@ constexpr auto invoke_nullable_ref(Callable && callable, Nullable && value, Args
     } else {
         return eon::invoke_nullable(std::forward<Callable>(callable), std::forward<Nullable>(value),
                                     std::forward<Args>(args)...);
+    }
+}
+
+template <detail::optional_convertible Nullable>
+[[nodiscard]] constexpr auto to_optional(Nullable && value) {
+    if constexpr (specialization_of<Nullable, std::optional>) {
+        return std::forward<Nullable>(value);
+    } else {
+        using opt_type_t = std::optional<nullable_value_t<Nullable>>;
+        return static_cast<bool>(value) ? opt_type_t{std::in_place, *std::forward<Nullable>(value)} : opt_type_t{};
     }
 }
 

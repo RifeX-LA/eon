@@ -21,6 +21,6 @@ not increment construction counters. Counters are shared across translation
 units and are not synchronized for concurrent access.
 
 Comparisons use IDs. Stream insertion and `std::format` produce
-`lifetime(id)`; these operations and comparisons take operands by value and
-may themselves log copies and destruction. Move construction copies the ID
+`lifetime(id)`. Comparison and formatting do not create copies or change
+the counters. Move construction copies the ID
 without clearing the source.

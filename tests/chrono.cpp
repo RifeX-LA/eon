@@ -67,13 +67,28 @@ TEST(Chrono, MeasuresCallbacksAndPreservesResults) {
     EXPECT_EQ(calls, 7);
 }
 
-TEST(Chrono, ZeroIterationsRejected) {
+TEST(Chrono, DurationPropagatesCallbackExceptions) {
     using T = c::timer<>;
-    int calls = 7;
-    // Reject zero before invoking the callback.
-    EXPECT_THROW(T::avg_elapsed(0, [&] { ++calls; }), std::invalid_argument);
-    EXPECT_EQ(calls, 7);
     EXPECT_THROW([] { T::duration([] { throw std::runtime_error("test"); }); }(), std::runtime_error);
+}
+
+TEST(Chrono, AverageAcceptsCountAboveTheRangeOfRep) {
+    using Timer = c::timer<unsigned char>;
+    int calls = 0;
+    EXPECT_NO_THROW((void)Timer::avg_duration(256, [&] { ++calls; }));
+    EXPECT_EQ(calls, 256);
+}
+
+TEST(Chrono, AverageWidensMeasurementsAndTruncatesOnlyTheFinalResult) {
+    using Duration = std::chrono::duration<unsigned char, std::milli>;
+    using std::chrono::microseconds;
+    EXPECT_EQ(c::detail::average_duration<Duration>(256, [] { return microseconds{254'500}; }).count(), 254);
+    EXPECT_EQ(c::detail::average_duration<Duration>(2, [] { return microseconds{255'500}; }).count(), 255);
+    EXPECT_THROW((void)c::detail::average_duration<Duration>(2, [] { return microseconds{256'000}; }),
+                 std::overflow_error);
+
+    int count = 0;
+    EXPECT_EQ(c::detail::average_duration<Duration>(2, [&] { return microseconds{500 + count++ * 1000}; }).count(), 1);
 }
 
 TEST(Chrono, AutoTimerOutput) {
@@ -108,12 +123,13 @@ class TimerCountRegression : public ::testing::Test {};
 using TimerReps = ::testing::Types<int, long long, float, double>;
 TYPED_TEST_SUITE(TimerCountRegression, TimerReps);
 
-TYPED_TEST(TimerCountRegression, RejectsZeroBeforeCallingCallback) {
+TYPED_TEST(TimerCountRegression, ZeroIterationsReturnZeroWithoutCallingCallback) {
     using Timer = eon::chrono::timer<TypeParam>;
+    using Duration = typename Timer::duration_type;
     int calls = 0;
     auto callback = [&] { ++calls; };
-    EXPECT_THROW(Timer::avg_duration(0, callback), std::invalid_argument);
-    EXPECT_THROW(Timer::avg_elapsed(0, callback), std::invalid_argument);
+    EXPECT_EQ(Timer::avg_duration(0, callback), Duration::zero());
+    EXPECT_EQ(Timer::avg_elapsed(0, callback), TypeParam{0});
     EXPECT_EQ(calls, 0);
     EXPECT_GE(Timer::avg_duration(1, callback).count(), 0);
     EXPECT_EQ(calls, 1);

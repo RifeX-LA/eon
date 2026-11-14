@@ -27,17 +27,19 @@ struct template_type_invoker<Template<Types...>> {
 /**
  * @brief calls callable object <b>fn</b> for each element of tuple-like object <b>tuple</b>
  */
-template <typename Tuple, tuple_invocable<Tuple> Fn>
-constexpr void for_each(Tuple && tuple, Fn fn) noexcept(is_nothrow_tuple_invocable_v<Fn, Tuple>) {
-    [&tuple, fn = eon::pass_fn(fn)]<std::size_t... I>(std::index_sequence<I...>) {
-        (std::invoke(fn, std::get<I>(std::forward<Tuple>(tuple))), ...);
+template <typename Tuple, typename Fn>
+requires (tuple_invocable<Fn &, Tuple>)
+constexpr void for_each(Tuple && tuple, Fn fn) noexcept(is_nothrow_tuple_invocable_v<Fn &, Tuple>) {
+    [&tuple, &fn]<std::size_t... I>(std::index_sequence<I...>) {
+        (static_cast<void>(std::invoke(fn, std::get<I>(std::forward<Tuple>(tuple)))), ...);
     }(make_tuple_index_sequence<std::remove_cvref_t<Tuple>>{});
 }
 
-template <typename Tuple, tuple_indexes_invocable<Tuple> Fn>
-constexpr void for_each_tuple_index(Fn fn) noexcept(is_nothrow_tuple_indexes_invocable_v<Fn, Tuple>) {
-    [fn = eon::pass_fn(fn)]<std::size_t... I>(std::index_sequence<I...>) {
-        (std::invoke(fn, std::integral_constant<std::size_t, I>{}), ...);
+template <typename Tuple, typename Fn>
+requires (tuple_indexes_invocable<Fn &, Tuple>)
+constexpr void for_each_tuple_index(Fn fn) noexcept(is_nothrow_tuple_indexes_invocable_v<Fn &, Tuple>) {
+    [&fn]<std::size_t... I>(std::index_sequence<I...>) {
+        (static_cast<void>(std::invoke(fn, std::integral_constant<std::size_t, I>{})), ...);
     }(make_tuple_index_sequence<std::remove_cvref_t<Tuple>>{});
 }
 

@@ -8,7 +8,8 @@ Include `<eon/tpl.hpp>` or individual headers in this directory. Names are in
 `for_each(tuple, fn)` invokes `fn` on elements in index order, preserving their
 reference categories. It accesses elements through `std::get`.
 `for_each_tuple_index<Tuple>(fn)` passes
-`std::integral_constant<std::size_t, I>` for every index.
+`std::integral_constant<std::size_t, I>` for every index. Both algorithms
+invoke their local callable as an lvalue, supporting stateful mutable callables.
 `for_each_template_type<Template<T...>>(fn)` passes `std::type_identity<T>`
 for each type parameter.
 
@@ -22,6 +23,11 @@ probes to count top-level aggregate elements; it is not general reflection.
 `io(tuple)` wraps an existing tuple for stream insertion/extraction.
 Output is parenthesized, with `, ` between elements. Strings use double quotes,
 characters use single quotes, and nested tuples use the same notation.
+Tuple output uses the stream's format flags, precision, fill character and
+locale, including in nested tuples. A pending field width is passed to the
+tuple's first formatted insertion, and the original stream's width resets to zero.
+An output stream already in a failed state is left as is. A failure to write
+the buffered tuple sets `badbit` and honors the stream's exception mask.
 
 ```cpp
 #include <sstream>

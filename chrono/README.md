@@ -25,8 +25,11 @@ auto average = eon::chrono::timer<>::avg_elapsed(100, [] {});
 Static `duration(fn, args...)` and `elapsed(fn, args...)` measure one invocation.
 The `_r` versions return a pair of the measurement and the non-void invocation
 result, preserving its reference type. `avg_duration` and `avg_elapsed` invoke
-the callable `count` times; zero throws `std::invalid_argument` before invoking
-it. Integral representations truncate fractional ticks.
+the callable `count` times. With zero iterations they return zero without
+invoking it. The average is computed before converting to the requested representation.
+Integral representations truncate fractional ticks once, after averaging.
+An average outside the integral representation's range throws
+`std::overflow_error`.
 
 ## Automatic output
 

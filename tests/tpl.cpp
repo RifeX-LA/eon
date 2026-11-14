@@ -2,6 +2,121 @@
 #include <eon/spark/compare.hpp>
 #include <eon/tpl.hpp>
 #include <forward_list>
+#include <iomanip>
+#include <locale>
+
+namespace {
+
+class RejectWrites : public std::streambuf {
+    std::streamsize xsputn(char const *, std::streamsize) override {
+        return 0;
+    }
+};
+
+class ThrowOnWrite : public std::streambuf {
+    std::streamsize xsputn(char const *, std::streamsize) override {
+        throw std::runtime_error("write");
+    }
+};
+
+struct LvalueCallback {
+    constexpr void operator()(int) & noexcept {
+    }
+
+    void operator()(int) && = delete;
+};
+
+struct RvalueCallback {
+    void operator()(int) && noexcept;
+};
+
+template <typename Fn>
+concept CanVisitTuple = requires(Fn fn) { eon::tpl::for_each(std::tuple{1}, std::move(fn)); };
+
+static_assert(CanVisitTuple<LvalueCallback>);
+static_assert(!CanVisitTuple<RvalueCallback>);
+static_assert(noexcept(eon::tpl::for_each(std::declval<std::tuple<int>>(), LvalueCallback{})));
+
+static_assert([] {
+    int total = 0;
+    eon::tpl::for_each(std::tuple{2, 3}, [out = &total, calls = 0](int value) mutable { *out += ++calls * value; });
+    return total == 8;
+}());
+
+static_assert([] {
+    std::array<std::size_t, 2> indices{};
+    eon::tpl::for_each_tuple_index<std::tuple<int, int>>(
+        [out = &indices, next = std::size_t{0}](auto index) mutable { (*out)[next++] = index; });
+    return indices == std::array<std::size_t, 2>{0, 1};
+}());
+
+} // namespace
+
+TEST(Tpl, TupleOutputSkipsFailedStream) {
+    std::ostringstream output;
+    output << "before";
+    output.setstate(std::ios::failbit);
+
+    output << eon::tpl::io(std::tuple{7});
+
+    EXPECT_EQ(output.str(), "before");
+    EXPECT_TRUE(output.fail());
+}
+
+TEST(Tpl, TupleOutputReportsFailedEmission) {
+    RejectWrites buffer;
+    std::ostream output(&buffer);
+
+    output << eon::tpl::io(std::tuple{7});
+
+    EXPECT_TRUE(output.bad());
+}
+
+TEST(Tpl, TupleOutputHonorsBadbitExceptionMask) {
+    RejectWrites buffer;
+    std::ostream output(&buffer);
+    output.exceptions(std::ios::badbit);
+
+    EXPECT_THROW(output << eon::tpl::io(std::tuple{7}), std::ios_base::failure);
+    EXPECT_TRUE(output.bad());
+}
+
+TEST(Tpl, TupleOutputPreservesOriginalWriteException) {
+    ThrowOnWrite buffer;
+    std::ostream output(&buffer);
+    output.exceptions(std::ios::badbit);
+
+    try {
+        output << eon::tpl::io(std::tuple{7});
+        FAIL() << "Expected the stream buffer exception";
+    } catch (std::ios_base::failure const &) {
+        FAIL() << "The original exception was replaced";
+    } catch (std::runtime_error const & error) {
+        EXPECT_STREQ(error.what(), "write");
+    }
+    EXPECT_TRUE(output.bad());
+}
+
+TEST(Tpl, TupleOutputUsesStreamFormattingAndConsumesWidth) {
+    std::ostringstream output;
+    output << std::hex << std::showbase << std::setfill('_') << std::setw(6)
+           << eon::tpl::io(std::tuple{16, std::tuple{32}, 48});
+    EXPECT_EQ(output.str(), "(__0x10, (0x20), 0x30)");
+    EXPECT_EQ(output.width(), 0);
+}
+
+TEST(Tpl, TupleOutputUsesStreamLocaleAndPrecision) {
+    struct DecimalComma : std::numpunct<char> {
+        char do_decimal_point() const override {
+            return ',';
+        }
+    };
+
+    std::ostringstream output;
+    output.imbue(std::locale(std::locale::classic(), new DecimalComma));
+    output << std::fixed << std::setprecision(2) << eon::tpl::io(std::tuple{1.25, 2.5});
+    EXPECT_EQ(output.str(), "(1,25, 2,50)");
+}
 
 TEST(Tpl, SeparatorMismatchRestoresConsumedInput) {
     std::istringstream input("ax!");

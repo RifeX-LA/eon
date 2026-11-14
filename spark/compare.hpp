@@ -29,7 +29,8 @@ struct make_comparator final {
     }
 
     template <typename T, typename U>
-    requires ((!std::is_arithmetic_v<std::remove_cvref_t<T>> || !std::is_arithmetic_v<std::remove_cvref_t<U>>) &&
+    requires (!(std::integral<std::remove_cvref_t<T>> && std::integral<std::remove_cvref_t<U>>) &&
+              !(std::floating_point<std::remove_cvref_t<T>> && std::floating_point<std::remove_cvref_t<U>>) &&
               std::predicate<CommonComp, T, U>)
     [[nodiscard]] constexpr bool operator()(T && lhs, U && rhs) const
         noexcept(noexcept(CommonComp{}(std::forward<T>(lhs), std::forward<U>(rhs)))) {
@@ -133,6 +134,19 @@ struct floating_point_greater_equal final {
     }
 };
 
+template <std::integral T>
+[[nodiscard]] constexpr auto unsigned_magnitude(T value) noexcept {
+    using unsigned_t = std::make_unsigned_t<decltype(+value)>;
+
+    auto const converted = static_cast<unsigned_t>(value);
+    if constexpr (std::signed_integral<T>) {
+        if (value < 0) {
+            return static_cast<unsigned_t>(unsigned_t{0} - converted);
+        }
+    }
+    return converted;
+}
+
 } // namespace detail
 
 using equal = detail::make_comparator<detail::integral_equal, detail::floating_point_equal, std::equal_to<>>;
@@ -148,14 +162,14 @@ using greater_equal =
 struct divisible final {
     template <std::integral T, std::integral U>
     [[nodiscard]] constexpr bool operator()(T lhs, U rhs) const noexcept {
-        return lhs % rhs == 0;
+        return rhs != static_cast<U>(0) && detail::unsigned_magnitude(lhs) % detail::unsigned_magnitude(rhs) == 0;
     }
 };
 
 struct not_divisible final {
     template <std::integral T, std::integral U>
     [[nodiscard]] constexpr bool operator()(T lhs, U rhs) const noexcept {
-        return lhs % rhs != 0;
+        return !divisible{}(lhs, rhs);
     }
 };
 

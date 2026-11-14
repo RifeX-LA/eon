@@ -79,10 +79,39 @@ struct io_view {
 template <typename CharT, typename Traits, typename Tuple, typename Sep>
 std::basic_ostream<CharT, Traits> & operator<<(std::basic_ostream<CharT, Traits> & os,
                                                io_view<Tuple, Sep> const & view) {
+    typename std::basic_ostream<CharT, Traits>::sentry sentry(os);
+    if (!sentry) {
+        return os;
+    }
+
     std::basic_osyncstream buffer(os);
-    buffer << CharT('(');
-    detail::print(buffer, view.tuple, view.sep);
-    buffer << CharT(')');
+    buffer.imbue(os.getloc());
+    buffer.flags(os.flags() & ~std::ios_base::unitbuf);
+    buffer.precision(os.precision());
+    buffer.fill(os.fill());
+    buffer.width(os.width(0));
+    buffer.exceptions(os.exceptions() & std::ios_base::badbit);
+    bool emitted;
+    try {
+        buffer.put(CharT('('));
+        detail::print(buffer, view.tuple, view.sep);
+        buffer.put(CharT(')'));
+        emitted = buffer.good() && buffer.rdbuf()->emit();
+    } catch (...) {
+        if ((os.exceptions() & std::ios_base::badbit) != 0) {
+            try {
+                os.setstate(std::ios_base::badbit);
+            } catch (std::ios_base::failure const &) {
+                // Preserve the original output exception.
+            }
+            throw;
+        }
+        os.setstate(std::ios_base::badbit);
+        return os;
+    }
+    if (!emitted) {
+        os.setstate(buffer.rdstate() | std::ios_base::badbit);
+    }
 
     return os;
 }

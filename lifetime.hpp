@@ -49,43 +49,43 @@ public:
         return m_id;
     }
 
-    auto operator<=>(lifetime rhs) const {
+    auto operator<=>(lifetime const & rhs) const {
         std::println("lifetime::operator <=> [three-way comparison operator] {} <=> {}", m_id, rhs.m_id);
         return m_id <=> rhs.m_id;
     }
 
-    bool operator==(lifetime rhs) const {
+    bool operator==(lifetime const & rhs) const {
         std::println("lifetime::operator == [equality operator] {} == {}", m_id, rhs.m_id);
         return m_id == rhs.m_id;
     }
 
-    bool operator!=(lifetime rhs) const {
+    bool operator!=(lifetime const & rhs) const {
         std::println("lifetime::operator != [inequality operator] {} != {}", m_id, rhs.m_id);
         return m_id != rhs.m_id;
     }
 
-    bool operator<(lifetime rhs) const {
+    bool operator<(lifetime const & rhs) const {
         std::println("lifetime::operator < [less operator] {} < {}", m_id, rhs.m_id);
         return m_id < rhs.m_id;
     }
 
-    bool operator<=(lifetime rhs) const {
-        std::println("lifetime::operator <= [less equality operator] {} < {}", m_id, rhs.m_id);
+    bool operator<=(lifetime const & rhs) const {
+        std::println("lifetime::operator <= [less equality operator] {} <= {}", m_id, rhs.m_id);
         return m_id <= rhs.m_id;
     }
 
-    bool operator>(lifetime rhs) const {
+    bool operator>(lifetime const & rhs) const {
         std::println("lifetime::operator > [greater operator] {} > {}", m_id, rhs.m_id);
         return m_id > rhs.m_id;
     }
 
-    bool operator>=(lifetime rhs) const {
+    bool operator>=(lifetime const & rhs) const {
         std::println("lifetime::operator >= [greater equality operator] {} >= {}", m_id, rhs.m_id);
         return m_id >= rhs.m_id;
     }
 
     template <typename CharT, typename Traits>
-    friend std::basic_ostream<CharT, Traits> & operator<<(std::basic_ostream<CharT, Traits> & os, lifetime l) {
+    friend std::basic_ostream<CharT, Traits> & operator<<(std::basic_ostream<CharT, Traits> & os, lifetime const & l) {
         return os << std::format("lifetime({})", l.m_id);
     }
 
@@ -116,9 +116,9 @@ inline std::size_t lifetime::s_alive = 0;
 
 template <>
 struct std::formatter<eon::lifetime> : std::formatter<int> {
-    [[nodiscard]] auto format(eon::lifetime l, auto & ctx) const {
-        std::format_to(ctx.out(), "lifetime(");
-        std::formatter<int>::format(l.id(), ctx);
+    [[nodiscard]] auto format(eon::lifetime const & l, auto & ctx) const {
+        ctx.advance_to(std::format_to(ctx.out(), "lifetime("));
+        ctx.advance_to(std::formatter<int>::format(l.id(), ctx));
         return std::format_to(ctx.out(), ")");
     }
 };

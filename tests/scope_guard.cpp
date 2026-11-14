@@ -79,6 +79,42 @@ TEST(ScopeGuard, ContainerReleaseExecutesExactlyOnce) {
     EXPECT_EQ(calls, 3);
 }
 
+TEST(ScopeGuard, CancelableReleaseDisarmsEvenAfterAnException) {
+    int calls = 0;
+    {
+        eon::cancelable_scope_guard guard([&] {
+            if (++calls == 1) {
+                throw std::runtime_error("first call");
+            }
+        });
+        EXPECT_THROW(guard.release(), std::runtime_error);
+    }
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(ScopeGuard, ContainerReleaseStopsOnExceptionAndDiscardsRemainingCallbacks) {
+    for (int first_failure : {0, 1}) {
+        SCOPED_TRACE(first_failure);
+        std::vector<int> calls;
+        {
+            eon::scope_guard_container guards;
+            for (int i : {0, 1, 2}) {
+                guards.push_back([&, i] {
+                    calls.push_back(i);
+                    if (i == first_failure) {
+                        throw std::runtime_error("first failure");
+                    }
+                });
+            }
+            EXPECT_THROW(guards.release(), std::runtime_error);
+            EXPECT_TRUE(guards.empty());
+            EXPECT_NO_THROW(guards.release());
+        }
+        auto const expected = first_failure == 0 ? std::vector{0} : std::vector{0, 1};
+        EXPECT_EQ(calls, expected);
+    }
+}
+
 TEST(ScopeGuard, ContainerResetDiscardsCallbacks) {
     int calls = 0;
     {

@@ -24,10 +24,66 @@ TEST(String, MultipleSignsAreRejected) {
 using namespace std::literals;
 
 template <typename T>
+concept HasFromStr = requires { s::from_str<T>; };
+
+template <typename T>
+concept HasFromStrView = requires { s::views::from_str<T>; };
+
+static_assert(HasFromStr<int> && HasFromStr<double> && HasFromStr<bool> && HasFromStr<char32_t>);
+static_assert(HasFromStrView<int> && HasFromStrView<bool> && HasFromStrView<char32_t>);
+static_assert(!HasFromStr<std::string> && !HasFromStrView<std::string>);
+static_assert(s::from_str<bool>("0"sv) == false && s::from_str<bool>(" +1"sv) == true);
+static_assert(s::from_str<bool>("2"sv).error() == std::errc::result_out_of_range);
+static_assert(s::from_str<bool>("-1"sv).error() == std::errc::invalid_argument);
+static_assert(s::from_str<bool>("1tail"sv) == true);
+static_assert(s::from_str<bool, s::str_parsing::strict>("1tail"sv).error() == std::errc::invalid_argument);
+static_assert(s::from_str<char8_t>("100"sv, 16).error() == std::errc::result_out_of_range);
+static_assert(s::from_str<char16_t, s::str_parsing::strict>("41"sv, 16) == u'A');
+static_assert(s::from_str<char32_t>("80000000"sv, 16) == char32_t{0x80000000});
+static_assert([] {
+    char output[2]{};
+    return s::to_str(true, output, 2) == output + 1 && output[0] == '1';
+}());
+static_assert(s::from_str<int, s::str_parsing::strict>(" \t\r\n\f\v+42"sv) == 42);
+static_assert(s::from_str<int>("42"sv, 1).error() == std::errc::invalid_argument);
+static_assert(s::from_str<int>("42"sv, 37).error() == std::errc::invalid_argument);
+static_assert([] {
+    char output[] = "unchanged";
+    return s::to_str(42, output, 37) == output && std::string_view{output} == "unchanged";
+}());
+
+TEST(String, OutOfRangeBasesLeaveOutputUnchanged) {
+    for (int base : {std::numeric_limits<int>::min(), 0, 1, 37, std::numeric_limits<int>::max()}) {
+        SCOPED_TRACE(base);
+        EXPECT_TRUE(s::to_str(42, base).empty());
+        char output[] = "unchanged";
+        EXPECT_EQ(s::to_str(42, output, base), output);
+        EXPECT_STREQ(output, "unchanged");
+    }
+}
+
+TEST(String, ParsesContiguousRangeWithoutASize) {
+    struct Sentinel {
+        char const * end = nullptr;
+
+        bool operator==(char const * position) const {
+            return position == end;
+        }
+    };
+
+    char const text[] = {'4', '2'};
+    auto range = std::ranges::subrange(text, Sentinel{text + 2});
+    static_assert(std::ranges::contiguous_range<decltype(range)>);
+    static_assert(!std::ranges::sized_range<decltype(range)>);
+    EXPECT_EQ((s::from_str<int, s::str_parsing::strict>(range)), 42);
+}
+
+template <typename T>
 class IntegerRoundTrip : public ::testing::Test {};
 
-using IntegerTypes = ::testing::Types<signed char, unsigned char, short, unsigned short, int, unsigned, long,
-                                      unsigned long, long long, unsigned long long>;
+using IntegerTypes =
+    ::testing::Types<bool, char, signed char, unsigned char, wchar_t, char8_t, char16_t, char32_t, short,
+                     unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long>;
 TYPED_TEST_SUITE(IntegerRoundTrip, IntegerTypes);
 
 TYPED_TEST(IntegerRoundTrip, EveryBaseAndBoundary) {
@@ -44,6 +100,23 @@ TYPED_TEST(IntegerRoundTrip, EveryBaseAndBoundary) {
             EXPECT_EQ(out, text);
         }
     }
+}
+
+TYPED_TEST(IntegerRoundTrip, RejectsPositiveOverflowInTarget) {
+    using T = TypeParam;
+    auto text = s::to_str(std::numeric_limits<T>::max(), 2) + '0';
+    auto result = s::from_str<T, s::str_parsing::strict>(text, 2);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), std::errc::result_out_of_range);
+}
+
+TEST(String, ViewsConvertBooleanAndWideCharacterValues) {
+    auto numbers = std::array{"0"sv, "1"sv, "2"sv} | s::views::from_str<bool>;
+    std::array expected{std::expected<bool, std::errc>{false}, std::expected<bool, std::errc>{true},
+                        std::expected<bool, std::errc>{std::unexpected(std::errc::result_out_of_range)}};
+    EXPECT_TRUE(std::ranges::equal(numbers, expected));
+    EXPECT_TRUE(std::ranges::equal(std::array{false, true} | s::views::to_str, std::array{"0"sv, "1"sv}));
+    EXPECT_TRUE(std::ranges::equal(std::array{char32_t{0x80000000}} | s::views::to_str, std::array{"2147483648"sv}));
 }
 
 TEST(String, InvalidInputAndIntegerOverflow) {

@@ -28,8 +28,11 @@ if(NOT GTest_FOUND)
   FetchContent_MakeAvailable(googletest)
 endif()
 include(GoogleTest)
-foreach(module concepts utility spark string nullable scope_guard tpl chrono mt lifetime asio)
+set(eon_test_modules concepts utility spark string nullable scope_guard strong_type tpl chrono mt lifetime asio)
+set(eon_test_targets test_header_checks)
+foreach(module IN LISTS eon_test_modules)
   add_executable(test_${module} ${module}.cpp)
+  list(APPEND eon_test_targets test_${module})
   target_link_libraries(test_${module} PRIVATE eon Threads::Threads GTest::gtest_main)
   if(TARGET TBB::tbb)
     # libstdc++ uses TBB for the parallel standard algorithms exercised by tests.
@@ -68,7 +71,7 @@ target_sources(test_lifetime PRIVATE lifetime_peer.cpp)
 file(GLOB_RECURSE eon_headers RELATIVE "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/*.hpp")
 set(header_checks)
 foreach(header IN LISTS eon_headers)
-  if(header MATCHES "^(asio|chrono|concepts|lifetime|mt|nullable|scope_guard|spark|tpl|utility)(/|\\.hpp$)")
+  if(header MATCHES "^(asio|chrono|concepts|lifetime|mt|nullable|scope_guard|spark|strong_type|tpl|utility)(/|\\.hpp$)")
     string(REPLACE "/" "_" check_name "${header}")
     set(check_file "${CMAKE_CURRENT_BINARY_DIR}/headers/${check_name}.cpp")
     file(WRITE "${check_file}" "#include <eon/${header}>\n")
@@ -81,10 +84,6 @@ target_include_directories(test_header_checks SYSTEM PRIVATE "${EON_BOOST_INCLUD
 target_compile_definitions(test_header_checks PRIVATE BOOST_ALL_NO_LIB)
 
 # Build every test and the compile-time checks before running the whole suite.
-set(eon_test_targets test_header_checks)
-foreach(module concepts utility spark string nullable scope_guard tpl chrono mt lifetime asio)
-  list(APPEND eon_test_targets test_${module})
-endforeach()
 add_custom_target(check
   COMMAND "${CMAKE_CTEST_COMMAND}" -C "$<CONFIG>" --output-on-failure --no-tests=error
   DEPENDS ${eon_test_targets}
