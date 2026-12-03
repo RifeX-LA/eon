@@ -18,10 +18,10 @@ inline constexpr bool always_false = false;
  */
 template <typename Fn>
 [[nodiscard]] constexpr auto pass_fn(Fn & fn) noexcept {
-    constexpr bool pass_by_value = sizeof(Fn) <= sizeof(void *) && std::is_trivially_copy_constructible_v<Fn> &&
-                                   std::is_trivially_destructible_v<Fn>;
-
-    if constexpr (pass_by_value) {
+    if constexpr (std::is_function_v<Fn>) {
+        return std::ref(fn);
+    } else if constexpr (sizeof(Fn) <= sizeof(void *) && std::is_trivially_copy_constructible_v<Fn> &&
+                         std::is_trivially_destructible_v<Fn>) {
         return fn;
     } else {
         return std::ref(fn);
