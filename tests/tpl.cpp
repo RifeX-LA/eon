@@ -50,7 +50,46 @@ static_assert([] {
     return indices == std::array<std::size_t, 2>{0, 1};
 }());
 
+template <typename Tuple, typename Fn>
+concept CanTransform =
+    requires(Tuple && tuple, Fn && fn) { eon::tpl::transform(std::forward<Tuple>(tuple), std::forward<Fn>(fn)); };
+
+static_assert(!CanTransform<std::tuple<int>, LvalueCallback>);
+static_assert(!CanTransform<std::tuple<int>, RvalueCallback>);
+static_assert(!CanTransform<int, LvalueCallback>);
+static_assert(!CanTransform<std::tuple<std::unique_ptr<int>> &, std::identity>);
+
+static_assert([] {
+    int index = 0;
+    auto result = eon::tpl::transform(std::tuple{1, 2L, 3.5}, [&](auto value) { return value + ++index; });
+    return std::same_as<decltype(result), std::tuple<int, long, double>> && result == std::tuple{2, 4L, 6.5};
+}());
+
+static_assert(eon::tpl::transform(std::tuple{}, 0) == std::tuple{});
+
+static_assert([] {
+    std::pair values{1, 2};
+    auto copies = eon::tpl::transform(values, std::identity{});
+    auto refs = eon::tpl::transform(values, [](int & x) { return std::ref(x); });
+    std::get<0>(refs).get() = 3;
+    return std::same_as<decltype(copies), std::tuple<int, int>> && copies == std::tuple{1, 2} && values.first == 3;
+}());
+
 } // namespace
+
+TEST(Tpl, TransformUsesOriginalMoveOnlyCallback) {
+    auto callback = [count = std::make_unique<int>(0)](int value) mutable { return value + ++*count; };
+    EXPECT_EQ(eon::tpl::transform(std::array{1, 2}, callback), (std::tuple{2, 4}));
+    EXPECT_EQ(callback(0), 3);
+}
+
+TEST(Tpl, TransformMovesFromRvalueElements) {
+    auto values = std::tuple{std::make_unique<int>(5)};
+    auto result = eon::tpl::transform(std::move(values), std::identity{});
+    ASSERT_TRUE(std::get<0>(result));
+    EXPECT_EQ(*std::get<0>(result), 5);
+    EXPECT_FALSE(std::get<0>(values));
+}
 
 TEST(Tpl, TupleOutputSkipsFailedStream) {
     std::ostringstream output;
