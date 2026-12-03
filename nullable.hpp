@@ -127,4 +127,12 @@ template <detail::optional_convertible Nullable>
     }
 }
 
+template <nullable Nullable>
+requires (std::is_lvalue_reference_v<Nullable> && std::is_lvalue_reference_v<nullable_reference_t<Nullable>> &&
+          std::is_object_v<nullable_value_t<Nullable>>)
+[[nodiscard]] constexpr auto to_optional_ref(Nullable && value) {
+    using result_t = std::optional<std::reference_wrapper<nullable_value_t<Nullable>>>;
+    return static_cast<bool>(value) ? result_t{std::in_place, *value} : result_t{};
+}
+
 } // namespace eon
