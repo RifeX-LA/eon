@@ -26,7 +26,7 @@ public:
         auto const elapsed_time = this->elapsed();
         m_os << elapsed_time;
         if constexpr (Opt == writing_time_unit::enable) {
-            m_os << get_time_unit<Period, CharT>();
+            m_os << get_time_unit<typename Period::type, CharT>();
         }
     }
 

@@ -112,6 +112,28 @@ TEST(Chrono, AutoTimerOutput) {
     EXPECT_TRUE(wide.str().ends_with(L"ms"));
 }
 
+TEST(Chrono, AutoTimerUsesNormalizedPeriodForSuffix) {
+    using Period = std::ratio<2, 2000>;
+    static_assert(std::ratio_equal_v<Period, std::milli>);
+    std::ostringstream narrow;
+    std::wostringstream wide;
+    {
+        c::auto_timer<int, Period> narrow_timer(narrow);
+        c::wauto_timer<int, Period> wide_timer(wide);
+    }
+    EXPECT_TRUE(narrow.str().ends_with("ms"));
+    EXPECT_TRUE(wide.str().ends_with(L"ms"));
+}
+
+TEST(Chrono, AutoTimerOmitsSuffixForUnknownPeriod) {
+    std::ostringstream os;
+    {
+        c::auto_timer<int, Unknown> timer(os);
+    }
+    EXPECT_FALSE(os.str().empty());
+    EXPECT_EQ(os.str().find_first_not_of("0123456789"), std::string::npos);
+}
+
 // All five character encodings are also checked by UNIT below.
 TEST(Chrono, ExasecondUsesSecondsSuffix) {
     EXPECT_EQ(c::time_unit<std::exa>(), "Es");
