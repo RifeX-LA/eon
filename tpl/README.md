@@ -5,6 +5,9 @@ Include `<eon/tpl.hpp>` or individual headers in this directory. Names are in
 
 ## Iteration and traits
 
+For the iteration functions below, update direct includes of the former
+`<eon/tpl/functions.hpp>` header to `<eon/tpl/for_each.hpp>`.
+
 `for_each(tuple, fn)` invokes `fn` on elements in index order, preserving their
 reference categories. It accesses elements through `std::get`.
 `for_each_tuple_index<Tuple>(fn)` passes
@@ -12,6 +15,25 @@ reference categories. It accesses elements through `std::get`.
 invoke their local callable as an lvalue, supporting stateful mutable callables.
 `for_each_template_type<Template<T...>>(fn)` passes `std::type_identity<T>`
 for each type parameter.
+
+`transform(tuple, fn)` calls the same callable as an lvalue once per element,
+from left to right, forwarding each element's value category. It accepts
+`std::tuple`, `std::pair` and `std::array` and returns a `std::tuple` of
+decayed results. Empty input produces `std::tuple<>` without invoking `fn`.
+An lvalue reference result is copied into the tuple. To keep a reference,
+return `std::ref(x)` or `std::cref(x)`. The tuple stores the wrapper by value,
+so the referenced object must outlive its use.
+
+`std::apply` passes every element to a single invocation. For element-wise
+mapping, `tpl::transform` works directly with standard C++23 tuples without
+adding a dependency on Boost.Hana.
+
+```cpp
+#include <eon/tpl.hpp>
+
+constexpr auto doubled = eon::tpl::transform(std::pair{2, 1.5}, [](auto x) { return x * 2; });
+static_assert(doubled == std::tuple{4, 3.0});
+```
 
 Traits include `make_tuple_index_sequence<Tuple>`, `tuple_all_of`,
 `index_sequence_all_of` and invocation/noexcept checks. Tuple size metadata
