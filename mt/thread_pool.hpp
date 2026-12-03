@@ -27,7 +27,7 @@ public:
     }
 
     template <typename Fn>
-    requires (std::is_invocable_r_v<R, std::decay_t<Fn>>)
+    requires (std::is_invocable_r_v<R, std::decay_t<Fn> &>)
     [[nodiscard]] std::future<R> add_task(Fn && fn) {
         task_t task(std::forward<Fn>(fn));
         auto future = task.get_future();

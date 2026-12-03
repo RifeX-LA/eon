@@ -240,6 +240,28 @@ TEST(Mt, AsyncExceptionsAreStoredInFutures) {
     }
 }
 
+struct LvalueOnlyTask {
+    int operator()() & {
+        return 42;
+    }
+};
+
+struct RvalueOnlyTask {
+    int operator()() &&;
+};
+
+template <typename Task>
+concept CanAddTask = requires(m::thread_pool<int> & pool) { pool.add_task(Task{}); };
+
+static_assert(CanAddTask<LvalueOnlyTask>);
+static_assert(!CanAddTask<RvalueOnlyTask>);
+
+TEST(Mt, ThreadPoolInvokesStoredTaskAsLvalue) {
+    m::thread_pool<int> pool(1);
+    auto result = pool.add_task(LvalueOnlyTask{});
+    EXPECT_EQ(result.get(), 42);
+}
+
 TEST(Mt, ThreadPoolTasksExceptionsAndResizing) {
     {
         m::thread_pool<int> pool(2);
