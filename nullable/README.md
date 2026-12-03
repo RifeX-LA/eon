@@ -43,7 +43,26 @@ outer optional with an empty inner value. An absent input yields an empty
 optional. The value type must be valid for `std::optional` and constructible
 from the dereference result.
 
-`invoke_nullable`, `invoke_nullable_ref` and `to_optional` can be used in
+`to_optional_ref(value)` borrows the object that `*value` refers to. It accepts
+a nullable lvalue (including a pointer variable) whose dereference yields an
+lvalue reference to an object. The result is an empty optional for absent
+input, or an optional containing a reference wrapper for the original object.
+The reference preserves the constness of `*value`. The object must stay alive
+while the reference is used. Resetting an owning optional destroys its value.
+
+```cpp
+std::optional<int> count{4};
+auto copy = eon::to_optional(count);         // owns a copy of 4
+auto borrowed = eon::to_optional_ref(count); // optional<reference_wrapper<int>>
+auto next = borrowed.transform([](auto ref) { return ++ref.get(); });
+// count and next both contain 5
+```
+
+With manual `std::ref(*count)`, the caller must first check that `count` is
+engaged. `to_optional_ref` performs that check and carries absence through
+C++23 optional operations such as `transform`.
+
+`invoke_nullable`, `invoke_nullable_ref`, `to_optional` and `to_optional_ref` can be used in
 constant expressions when the operations they perform allow it.
 
 `nullable_reference_t<T>` describes dereferencing `T`;
