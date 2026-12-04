@@ -75,6 +75,15 @@ TEST(Lifetime, StreamFormattingIncludesId) {
     EXPECT_EQ(eon::lifetime::total(), total);
 }
 
+TEST(Lifetime, WideStreamPadsWholeValue) {
+    eon::lifetime value(-42);
+    std::wostringstream os;
+    os.fill(L'.');
+    os.width(16);
+    os << value;
+    EXPECT_EQ(os.str(), L"...lifetime(-42)");
+}
+
 TEST(Lifetime, StandardFormattingIncludesId) {
     eon::lifetime value(std::numeric_limits<int>::min());
     auto const total = eon::lifetime::total();

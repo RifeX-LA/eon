@@ -3,6 +3,7 @@
 #include <iosfwd>
 #include <ostream>
 #include <print>
+#include <type_traits>
 
 namespace eon {
 
@@ -86,7 +87,11 @@ public:
 
     template <typename CharT, typename Traits>
     friend std::basic_ostream<CharT, Traits> & operator<<(std::basic_ostream<CharT, Traits> & os, lifetime const & l) {
-        return os << std::format("lifetime({})", l.m_id);
+        if constexpr (std::is_same_v<CharT, wchar_t>) {
+            return os << std::format(L"lifetime({})", l.m_id);
+        } else {
+            return os << std::format("lifetime({})", l.m_id);
+        }
     }
 
     [[nodiscard]] static std::size_t total() noexcept {
