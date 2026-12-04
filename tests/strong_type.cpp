@@ -64,6 +64,34 @@ static_assert(std::constructible_from<MoveOnlyWrapper, MoveOnly &&>);
 static_assert(!std::constructible_from<MoveOnlyWrapper, MoveOnly &>);
 static_assert(!std::constructible_from<MoveOnlyWrapper, MoveOnly const &>);
 
+struct CopyOnly {
+    int value = 42;
+
+    CopyOnly() = default;
+    CopyOnly(CopyOnly const &) = default;
+    CopyOnly(CopyOnly &&) = delete;
+};
+
+struct ExplicitMove {
+    std::unique_ptr<int> value;
+
+    ExplicitMove() = default;
+    ExplicitMove(ExplicitMove const &) = delete;
+
+    explicit ExplicitMove(ExplicitMove && other) noexcept(false) : value(std::move(other.value)) {
+    }
+};
+
+using WrappedCopy = eon::strong_type<CopyOnly, struct CopyTag>;
+using WrappedMove = eon::strong_type<ExplicitMove, struct MoveTag>;
+
+static_assert(std::is_nothrow_constructible_v<WrappedCopy, CopyOnly const &>);
+static_assert(!std::is_convertible_v<CopyOnly const &, WrappedCopy>);
+static_assert(std::is_constructible_v<WrappedMove, ExplicitMove &&>);
+static_assert(!std::is_nothrow_constructible_v<WrappedMove, ExplicitMove &&>);
+static_assert(!std::is_convertible_v<ExplicitMove &&, WrappedMove>);
+static_assert(!std::is_constructible_v<WrappedMove, ExplicitMove const &>);
+
 using Number = eon::strong_type<int, UserId>;
 
 static_assert(std::constructible_from<Number, int const &>);
@@ -95,6 +123,25 @@ TEST(StrongType, OwnsACopyOfAnLvalue) {
     source = "changed";
 
     EXPECT_EQ(wrapped.underlying(), "original");
+}
+
+TEST(StrongType, CopiesAPayloadWithDeletedMove) {
+    CopyOnly source;
+    const WrappedCopy wrapped{std::as_const(source)};
+    source.value = 7;
+
+    EXPECT_EQ(wrapped.underlying().value, 42);
+}
+
+TEST(StrongType, TransfersOwnershipThroughAnExplicitMove) {
+    ExplicitMove source;
+    source.value = std::make_unique<int>(42);
+    auto * address = source.value.get();
+
+    const WrappedMove wrapped{std::move(source)};
+
+    EXPECT_EQ(source.value.get(), nullptr);
+    EXPECT_EQ(wrapped.underlying().value.get(), address);
 }
 
 TEST(StrongType, StoresATemporaryValue) {
