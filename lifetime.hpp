@@ -1,8 +1,11 @@
 #pragma once
 
-#include <iosfwd>
+#include <concepts>
+#include <format>
 #include <ostream>
 #include <print>
+#include <string>
+#include <string_view>
 
 namespace eon {
 
@@ -86,7 +89,20 @@ public:
 
     template <typename CharT, typename Traits>
     friend std::basic_ostream<CharT, Traits> & operator<<(std::basic_ostream<CharT, Traits> & os, lifetime const & l) {
-        return os << std::format("lifetime({})", l.m_id);
+        using view_type = std::basic_string_view<CharT, Traits>;
+
+        if constexpr (std::same_as<CharT, char>) {
+            auto const text = std::format("lifetime({})", l.m_id);
+            return os << view_type{text};
+        } else if constexpr (std::same_as<CharT, wchar_t>) {
+            auto const text = std::format(L"lifetime({})", l.m_id);
+            return os << view_type{text};
+        } else {
+            // This ASCII text can be written without consulting the stream's fill character.
+            auto const text = std::format("lifetime({})", l.m_id);
+            std::basic_string<CharT, Traits> const converted(text.begin(), text.end());
+            return os.write(converted.data(), static_cast<std::streamsize>(converted.size()));
+        }
     }
 
     [[nodiscard]] static std::size_t total() noexcept {
