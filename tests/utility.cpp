@@ -12,6 +12,29 @@ struct Nontrivial {
     }
 };
 
+namespace {
+constexpr int twice(int value) {
+    return value * 2;
+}
+
+constexpr int increment(int value) noexcept {
+    return value + 1;
+}
+
+static_assert(std::same_as<decltype(eon::pass_fn(twice)), std::reference_wrapper<int(int)>>);
+static_assert(noexcept(eon::pass_fn(twice)));
+static_assert(&eon::pass_fn(twice).get() == &twice);
+static_assert(eon::pass_fn(twice)(3) == 6);
+
+static_assert([] {
+    auto & fn = increment;
+    auto wrapped = eon::pass_fn(fn);
+    static_assert(std::same_as<decltype(wrapped), std::reference_wrapper<int(int) noexcept>>);
+    static_assert(noexcept(wrapped.get()(3)));
+    return &wrapped.get() == &increment && wrapped(3) == 4;
+}());
+} // namespace
+
 static_assert(std::same_as<decltype(eon::pass_fn(std::declval<int &>())), int>);
 static_assert(std::same_as<decltype(eon::pass_fn(std::declval<Big &>())), std::reference_wrapper<Big>>);
 static_assert(std::same_as<decltype(eon::pass_fn(std::declval<Nontrivial &>())), std::reference_wrapper<Nontrivial>>);

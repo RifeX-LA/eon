@@ -3,7 +3,8 @@
 Include `<eon/utility.hpp>`. Names are in `eon`; the project targets C++23.
 
 - `pass_fn(fn)` accepts an lvalue. It copies trivially copy-constructible/destructible
-  callables no larger than a pointer; otherwise it returns `std::ref(fn)`.
+  callable objects no larger than a pointer. For functions and other callables it returns
+  `std::ref(fn)`, preserving the original function type (including `noexcept`).
 - `unwrap_ref(value)` unwraps `std::reference_wrapper`, forwarding other inputs.
 - `unwrap_ptr(value)` dereferences raw pointers, forwarding other inputs.
   A pointer must be valid to dereference; smart pointers are not unwrapped.
