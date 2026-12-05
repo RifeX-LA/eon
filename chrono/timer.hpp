@@ -50,7 +50,7 @@ template <typename Rep = double, typename Period = std::ratio<1>>
 class timer {
 public:
     using rep_type = Rep;
-    using period_type = Period;
+    using period_type = typename Period::type;
     using duration_type = std::chrono::duration<rep_type, period_type>;
     using clock_type = std::chrono::steady_clock;
 
