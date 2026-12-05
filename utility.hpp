@@ -131,7 +131,7 @@ constexpr inline bool is_nothrow_invocable_for_packed_types_v = is_nothrow_invoc
 
 template <typename... Types, invocable_for_types<Types...> Fn>
 constexpr void for_each_type(Fn fn) noexcept(is_nothrow_invocable_for_types_v<Fn, Types...>) {
-    (fn(std::type_identity<Types>{}), ...);
+    (static_cast<void>(fn(std::type_identity<Types>{})), ...);
 }
 
 template <without_ref T, invocable_for_packed_types<T> Fn>
@@ -143,7 +143,7 @@ template <without_ref T, typename Fn>
 requires (tuple_like<T>)
 constexpr void for_each_tuple_element(Fn fn) {
     [fn = pass_fn(fn)]<std::size_t... I>(std::index_sequence<I...>) {
-        (fn(std::tuple_element<I, T>{}), ...);
+        (static_cast<void>(fn(std::tuple_element<I, T>{})), ...);
     }(std::make_index_sequence<std::tuple_size_v<T>>{});
 }
 
@@ -151,7 +151,7 @@ template <without_ref T, typename Fn>
 requires (specialization_of<T, std::variant>)
 constexpr void for_each_variant_alternative(Fn fn) {
     [fn = pass_fn(fn)]<std::size_t... I>(std::index_sequence<I...>) {
-        (fn(std::variant_alternative<I, T>{}), ...);
+        (static_cast<void>(fn(std::variant_alternative<I, T>{})), ...);
     }(std::make_index_sequence<std::variant_size_v<T>>{});
 }
 

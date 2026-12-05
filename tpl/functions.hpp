@@ -18,7 +18,7 @@ template <template <typename...> typename Template, typename... Types>
 struct template_type_invoker<Template<Types...>> {
     template <typename Fn>
     constexpr void operator()(Fn fn) const {
-        (std::invoke(fn, std::type_identity<Types>{}), ...);
+        (static_cast<void>(std::invoke(fn, std::type_identity<Types>{})), ...);
     }
 };
 

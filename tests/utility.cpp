@@ -100,3 +100,44 @@ TEST(Utility, TypePacksPreserveOrderDuplicatesAndExceptions) {
     EXPECT_THROW(eon::for_each_type_in_pack<std::tuple<int>>([](auto) { throw std::runtime_error("test"); }),
                  std::runtime_error);
 }
+
+TEST(Utility, TypeIterationIgnoresCallbackResults) {
+    struct Result {
+        int & comma_calls;
+
+        Result operator,(Result rhs) const {
+            ++comma_calls;
+            return rhs;
+        }
+    };
+
+    int comma_calls = 0;
+    std::vector<int> order;
+    using One = std::integral_constant<int, 1>;
+    using Two = std::integral_constant<int, 2>;
+    auto record = [&](auto tag) {
+        order.push_back(decltype(tag)::type::value);
+        return Result{comma_calls};
+    };
+    auto check = [&] {
+        EXPECT_EQ(order, (std::vector<int>{2, 1, 2}));
+        EXPECT_EQ(comma_calls, 0);
+        order.clear();
+        comma_calls = 0;
+    };
+
+    eon::for_each_type<Two, One, Two>(record);
+    check();
+    eon::for_each_type_in_pack<eon::type_pack<Two, One, Two>>(record);
+    check();
+    eon::for_each_tuple_element<std::tuple<Two, One, Two>>(record);
+    check();
+    eon::for_each_variant_alternative<std::variant<Two, One, Two>>(record);
+    check();
+
+    eon::for_each_type<>(record);
+    eon::for_each_type_in_pack<eon::type_pack<>>(record);
+    eon::for_each_tuple_element<std::tuple<>>(record);
+    EXPECT_TRUE(order.empty());
+    EXPECT_EQ(comma_calls, 0);
+}
