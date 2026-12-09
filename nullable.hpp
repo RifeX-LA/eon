@@ -50,9 +50,12 @@ concept optional_element =
 template <typename T>
 concept optional_convertible =
     nullable<T> &&
-    ((specialization_of<T, std::optional> && std::constructible_from<std::remove_cvref_t<T>, T>) ||
-     (!specialization_of<T, std::optional> && requires { *std::declval<T>(); } &&
-      optional_element<nullable_value_t<T>> && std::constructible_from<nullable_value_t<T>, nullable_reference_t<T>>));
+    (specialization_of<T, std::optional> && std::constructible_from<std::decay_t<T>, T> ||
+     optional_element<nullable_value_t<T>> && std::constructible_from<nullable_value_t<T>, nullable_reference_t<T>>);
+
+template <typename T>
+concept optional_ref_convertible = nullable<T> && std::is_object_v<nullable_value_t<T>> &&
+                                   std::is_lvalue_reference_v<T> && std::is_lvalue_reference_v<nullable_reference_t<T>>;
 
 } // namespace detail
 
@@ -122,8 +125,19 @@ template <detail::optional_convertible Nullable>
     if constexpr (specialization_of<Nullable, std::optional>) {
         return std::forward<Nullable>(value);
     } else {
-        using opt_type_t = std::optional<nullable_value_t<Nullable>>;
-        return static_cast<bool>(value) ? opt_type_t{std::in_place, *std::forward<Nullable>(value)} : opt_type_t{};
+        using opt_type = std::optional<nullable_value_t<Nullable>>;
+        return static_cast<bool>(value) ? opt_type{std::in_place, *std::forward<Nullable>(value)} : opt_type{};
+    }
+}
+
+template <detail::optional_ref_convertible Nullable>
+[[nodiscard]] constexpr auto to_optional_ref(Nullable && value) {
+    if constexpr (specialization_of<Nullable, std::optional> &&
+                  specialization_of<nullable_value_t<Nullable>, std::reference_wrapper>) {
+        return std::forward<Nullable>(value);
+    } else {
+        using opt_type = std::optional<std::reference_wrapper<nullable_value_t<Nullable>>>;
+        return static_cast<bool>(value) ? opt_type{std::in_place, *value} : opt_type{};
     }
 }
 

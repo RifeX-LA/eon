@@ -42,6 +42,48 @@ static_assert(!CanConvertToOptional<int (*)[2]>);
 static_assert(!CanConvertToOptional<std::nullopt_t const *>);
 static_assert(!CanConvertToOptional<std::in_place_t const *>);
 
+template <typename T>
+concept CanConvertToOptionalRef = requires(T && value) { eon::to_optional_ref(std::forward<T>(value)); };
+
+struct ByValueNullable {
+    explicit operator bool() const;
+    int operator*() const;
+};
+
+static_assert(eon::nullable<ByValueNullable>);
+static_assert(!CanConvertToOptionalRef<ByValueNullable &>);
+static_assert(!CanConvertToOptionalRef<std::optional<int>>);
+static_assert(!CanConvertToOptionalRef<const std::optional<int>>);
+static_assert(!CanConvertToOptionalRef<int *>);
+static_assert(!CanConvertToOptionalRef<int (*&)()>);
+
+static_assert([] {
+    int * pointer = nullptr;
+    std::optional<int> source;
+    if (eon::to_optional_ref(pointer) || eon::to_optional_ref(source)) {
+        return false;
+    }
+    source.emplace(42);
+    pointer = &*source;
+    auto borrowed = eon::to_optional_ref(source);
+    auto readonly = eon::to_optional_ref(std::as_const(source));
+    auto through_pointer = eon::to_optional_ref(std::as_const(pointer));
+    static_assert(std::same_as<decltype(borrowed), std::optional<std::reference_wrapper<int>>>);
+    static_assert(std::same_as<decltype(readonly), std::optional<std::reference_wrapper<const int>>>);
+    static_assert(std::same_as<decltype(through_pointer), decltype(borrowed)>);
+    borrowed->get() = 7;
+    return *source == 7 && &readonly->get() == pointer && &through_pointer->get() == pointer;
+}());
+
+TEST(ToOptionalRef, BorrowsMoveOnlyValue) {
+    MoveOnlyOptional owner{std::make_unique<int>(42)};
+    auto result = eon::to_optional_ref(owner);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(&result->get(), &*owner);
+    ASSERT_TRUE(*owner);
+    EXPECT_EQ(**owner, 42);
+}
+
 struct IncompleteValue;
 static_assert(!CanConvertToOptional<IncompleteValue *>);
 
