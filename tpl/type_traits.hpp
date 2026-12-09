@@ -18,6 +18,14 @@ template <template <typename...> typename Trait, typename Fn, typename Tuple, st
 struct tuple_all_of_impl<Trait, Fn, Tuple, std::index_sequence<Is...>>
     : std::bool_constant<(Trait<Fn, decltype(std::get<Is>(std::declval<Tuple &&>()))>::value && ...)> {};
 
+template <template <typename...> typename Trait, typename Fn, typename Tuple, typename Indices>
+struct tuple_transformed_all_of_impl {};
+
+template <template <typename...> typename Trait, typename Fn, typename Tuple, std::size_t... Is>
+struct tuple_transformed_all_of_impl<Trait, Fn, Tuple, std::index_sequence<Is...>>
+    : std::bool_constant<(Trait<decltype(std::declval<Fn>()(std::get<Is>(std::declval<Tuple &&>())))>::value && ...)> {
+};
+
 template <template <typename...> typename Trait, typename Fn, typename Indices>
 struct index_sequence_all_of_impl {};
 
@@ -27,11 +35,17 @@ struct index_sequence_all_of_impl<Trait, Fn, std::index_sequence<Is...>>
 } // namespace detail
 
 template <template <typename...> typename Trait, typename Fn, typename Tuple>
-struct tuple_all_of
-    : detail::tuple_all_of_impl<Trait, Fn, Tuple, make_tuple_index_sequence<std::remove_cvref_t<Tuple>>> {};
+struct tuple_all_of : detail::tuple_all_of_impl<Trait, Fn, Tuple, make_tuple_index_sequence<Tuple>> {};
 
 template <template <typename...> typename Trait, typename Fn, typename Tuple>
 inline constexpr bool tuple_all_of_v = tuple_all_of<Trait, Fn, Tuple>::value;
+
+template <template <typename...> typename Trait, typename Fn, typename Tuple>
+struct tuple_transformed_all_of
+    : detail::tuple_transformed_all_of_impl<Trait, Fn, Tuple, make_tuple_index_sequence<Tuple>> {};
+
+template <template <typename...> typename Trait, typename Fn, typename Tuple>
+inline constexpr bool tuple_transformed_all_of_v = tuple_transformed_all_of<Trait, Fn, Tuple>::value;
 
 template <template <typename...> typename Trait, typename Fn, std::size_t N>
 struct index_sequence_all_of : detail::index_sequence_all_of_impl<Trait, Fn, std::make_index_sequence<N>> {};
