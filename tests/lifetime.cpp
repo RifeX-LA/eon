@@ -75,6 +75,68 @@ TEST(Lifetime, StreamFormattingIncludesId) {
     EXPECT_EQ(eon::lifetime::total(), total);
 }
 
+TEST(Lifetime, WideStreamPadsWholeValue) {
+    eon::lifetime value(-42);
+    std::wostringstream os;
+    os.fill(L'.');
+    os.width(16);
+    os << value;
+    EXPECT_EQ(os.str(), L"...lifetime(-42)");
+    EXPECT_EQ(os.width(), 0);
+}
+
+template <typename CharT>
+struct LifetimeStreamTraits : std::char_traits<CharT> {};
+
+TEST(Lifetime, NarrowStreamWithCustomTraitsPadsWholeValue) {
+    std::basic_ostringstream<char, LifetimeStreamTraits<char>> os;
+    os.fill('.');
+    os.width(16);
+    auto const total = eon::lifetime::total();
+    eon::lifetime const value(-42);
+
+    EXPECT_EQ(&(os << value), &os);
+    auto const text = os.str();
+    EXPECT_EQ(std::string_view(text.data(), text.size()), "...lifetime(-42)");
+    EXPECT_EQ(os.width(), 0);
+    EXPECT_EQ(eon::lifetime::total(), total + 1);
+}
+
+TEST(Lifetime, WideStreamWithCustomTraitsWritesFormattedValue) {
+    std::basic_ostringstream<wchar_t, LifetimeStreamTraits<wchar_t>> os;
+    os << eon::lifetime(0);
+
+    auto const text = os.str();
+    EXPECT_EQ(std::wstring_view(text.data(), text.size()), L"lifetime(0)");
+}
+
+TEST(Lifetime, UtfStreamsWriteNumericId) {
+    eon::lifetime const value(-42);
+    std::basic_ostringstream<char8_t> utf8;
+    std::basic_ostringstream<char16_t> utf16;
+    std::basic_ostringstream<char32_t> utf32;
+    utf8 << value;
+    utf16 << value;
+    utf32 << value;
+
+    EXPECT_TRUE(utf8.good());
+    EXPECT_TRUE(utf16.good());
+    EXPECT_TRUE(utf32.good());
+    EXPECT_TRUE(utf8.str() == u8"lifetime(-42)");
+    EXPECT_TRUE(utf16.str() == u"lifetime(-42)");
+    EXPECT_TRUE(utf32.str() == U"lifetime(-42)");
+}
+
+TEST(Lifetime, UtfStreamWritesWithPendingWidth) {
+    std::basic_ostringstream<char16_t> os;
+    os.width(16);
+    os << eon::lifetime(-42);
+
+    EXPECT_TRUE(os.good());
+    EXPECT_TRUE(os.str() == u"lifetime(-42)");
+    EXPECT_EQ(os.width(), 16);
+}
+
 TEST(Lifetime, StandardFormattingIncludesId) {
     eon::lifetime value(std::numeric_limits<int>::min());
     auto const total = eon::lifetime::total();
