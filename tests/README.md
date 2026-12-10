@@ -86,3 +86,19 @@ A separate `clang-format` job checks all tracked C++ sources with version 22.1.3
 and fails on formatting differences. The [root configuration](../.clang-format)
 and [test configuration](.clang-format) set a 120-column limit and the
 project's template, pointer/reference and function formatting rules.
+
+Enable the Git hooks once per clone:
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The pre-commit hook checks staged C++ files, including tests. Put `clang-format` 22.1.3
+on `PATH` or set `CLANG_FORMAT` to its executable path. When formatting is
+needed, the hook updates the working tree and aborts the commit. Review the
+diff, stage the formatted files, and commit again. For partially staged files,
+the hook checks only the staged contents and aborts if they need formatting.
+
+The pre-push hook checks C++ sources and tests at the tip of each branch
+being pushed, using the formatting configuration from that commit. It reports
+violations and blocks the push without editing files.

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+formatter=${CLANG_FORMAT:-clang-format}
+
+git diff --cached --name-only --diff-filter=ACMRT -z |
+{
+    files=()
+    blocked=0
+    while IFS= read -r -d '' path; do
+        case "$path" in
+            *.hpp|*.h|*.cpp|*.cc|*.cxx|*.ipp|*.tpp) ;;
+            *) continue ;;
+        esac
+
+        if ! command -v "$formatter" >/dev/null 2>&1; then
+            echo 'pre-commit: clang-format is required. Add it to PATH or set CLANG_FORMAT.' >&2
+            exit 1
+        fi
+
+        if GIT_LITERAL_PATHSPECS=1 git diff --quiet -- "$path"; then
+            if [[ -f "$path" && ! -L "$path" ]]; then
+                files+=("./$path")
+            fi
+        else
+            # Check the staged version without modifying unstaged edits.
+            if ! git show ":$path" | "$formatter" --assume-filename="./$path" --dry-run --Werror; then
+                printf 'pre-commit: cannot format %s automatically because it has unstaged changes.\n' "$path" >&2
+                blocked=1
+            fi
+        fi
+    done
+
+    if (( ${#files[@]} > 0 )); then
+        if ! "$formatter" --dry-run --Werror "${files[@]}"; then
+            if ! "$formatter" -i "${files[@]}"; then
+                echo 'pre-commit: clang-format failed. Check the output and the working tree.' >&2
+                exit 1
+            fi
+            echo 'pre-commit: clang-format updated the working tree. Review git diff, stage the changes, and commit again.' >&2
+            blocked=1
+        fi
+    fi
+
+    exit "$blocked"
+}

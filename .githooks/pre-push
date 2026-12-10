@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+formatter=${CLANG_FORMAT:-clang-format}
+
+check_branch() (
+    commit=$1
+    branch=$2
+
+    if ! command -v "$formatter" >/dev/null 2>&1; then
+        echo 'pre-push: clang-format is required. Add it to PATH or set CLANG_FORMAT.' >&2
+        exit 1
+    fi
+
+    temp_root=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
+    snapshot=$(mktemp -d "$temp_root/eon-format.XXXXXXXX")
+    case "$snapshot" in
+        "$temp_root"/eon-format.????????) trap 'rm -rf -- "$snapshot"' EXIT ;;
+        *) echo 'pre-push: unexpected temporary directory.' >&2; exit 1 ;;
+    esac
+
+    git archive "$commit" | tar -xf - -C "$snapshot"
+    git ls-tree -r --name-only -z "$commit" |
+    {
+        files=()
+        while IFS= read -r -d '' path; do
+            case "$path" in
+                *.hpp|*.h|*.cpp|*.cc|*.cxx|*.ipp|*.tpp)
+                    if [[ -f "$snapshot/$path" && ! -L "$snapshot/$path" ]]; then
+                        files+=("$snapshot/$path")
+                    fi
+                    ;;
+            esac
+        done
+
+        if (( ${#files[@]} > 0 )); then
+            printf 'pre-push: checking clang-format for %s (%s).\n' "$branch" "$commit" >&2
+            if ! "$formatter" --dry-run --Werror "${files[@]}"; then
+                printf 'pre-push: clang-format check failed for %s. Commit the formatting fixes and push again.\n' "$branch" >&2
+                exit 1
+            fi
+        fi
+    }
+)
+
+while read -r local_ref local_oid remote_ref remote_oid; do
+    if [[ "$local_ref" == "(delete)" || "$remote_ref" != refs/heads/* ]]; then
+        continue
+    fi
+    check_branch "$local_oid" "${remote_ref#refs/heads/}"
+done
